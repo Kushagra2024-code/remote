@@ -19,7 +19,7 @@ export function createBackend() {
 const isMain = process.argv[1]?.endsWith('index.ts') || process.argv[1]?.endsWith('index.js');
 if (isMain) {
   const { server, ws, sweeper } = createBackend();
-  server.listen(config.port, () => {
+  server.listen(config.port, '0.0.0.0', () => {
     log.info('server_start', {
       port: config.port, maxSessionHours: config.maxSessionHours,
       maxSessions: config.maxSessions, maxCps: config.maxCps,
