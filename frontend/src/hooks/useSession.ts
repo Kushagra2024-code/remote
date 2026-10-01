@@ -53,6 +53,7 @@ export function useSession() {
   const lastBeat = useRef<number>(Date.now());
   const closing = useRef(false);
   const reqSeq = useRef(0);
+  const screencastWasActive = useRef(false);
 
   const addLog = useCallback((text: string, kind: LogEntry['kind'] = 'sys') => {
     setLog((prev) => [
@@ -152,6 +153,7 @@ export function useSession() {
             addLog(`State → ${next}${p.reason ? ` (${p.reason})` : ''}`, 'in');
             if (next === 'STOPPED' || next === 'EXPIRED') {
               setAutoType((a) => ({ ...a, status: 'stopped' }));
+              screencastWasActive.current = false;
             }
             break;
           }
@@ -246,15 +248,31 @@ export function useSession() {
     autoTypeStop: () => send('auto_type_control', { action: 'stop' }),
     input: (payload: Record<string, unknown>) => send('input', payload),
     screencastStart: () => {
+      screencastWasActive.current = true;
       setScreencastActive(true);
       return send('screencast_start', { fps: 4, quality: 40, maxWidth: 960, maxHeight: 540 });
     },
     screencastStop: () => {
+      screencastWasActive.current = false;
       setScreencastActive(false);
       setScreenFrame(null);
       return send('screencast_stop', {});
     },
   };
+
+  /* ------------------------------------------------ auto-restart screencast */
+  useEffect(() => {
+    if (state === 'ACTIVE' && connected && screencastWasActive.current) {
+      // Re-send screencast_start after an agent reconnect pause
+      const sock = ws.current;
+      if (!sock || sock.readyState !== WebSocket.OPEN || !pairing) return;
+      sock.send(JSON.stringify({
+        v: PROTOCOL_VERSION, type: 'screencast_start', sessionId: pairing.sessionId,
+        ts: new Date().toISOString(),
+        payload: { fps: 4, quality: 40, maxWidth: 960, maxHeight: 540 },
+      }));
+    }
+  }, [state, connected, pairing]);
 
   return {
     pairing, state, stateReason, connected, isActive, remainingMs, elapsedMs,
