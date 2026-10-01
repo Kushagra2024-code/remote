@@ -100,6 +100,14 @@ def main(argv=None) -> int:
                   f"[agent] remote control is possible.\n", file=sys.stderr)
             return 3
 
+    # Ignore SIGHUP if detaching or on POSIX so closing terminal won't kill agent process
+    import signal
+    if hasattr(signal, "SIGHUP") and (args.detach or args.no_ui or not sys.stdin.isatty()):
+        try:
+            signal.signal(signal.SIGHUP, signal.SIG_IGN)
+        except Exception:
+            pass
+
     # --- network thread ------------------------------------------------------
     def run_network() -> None:
         try:
@@ -115,7 +123,7 @@ def main(argv=None) -> int:
     # --- main thread: status indicator --------------------------------------
     exit_code = 0
     if args.no_ui:
-        console = ConsoleStatus(session)
+        console = ConsoleStatus(session, quiet=args.quiet)
         try:
             while not stopping.is_set():
                 console.render()
@@ -125,20 +133,28 @@ def main(argv=None) -> int:
             stop("local_interrupt")
     else:
         try:
-            window = StatusWindow(session, stop)
+            window = StatusWindow(session, stop, stop_on_close=args.stop_on_close)
             root = window.build()
 
             def poll() -> None:
                 if stopping.is_set():
                     window.close()
                     return
-                root.after(300, poll)
+                if window.root:
+                    root.after(300, poll)
 
             root.after(300, poll)
             root.mainloop()
+
+            # If window was closed by user without stopping session, continue running in background
+            if not stopping.is_set():
+                console = ConsoleStatus(session, quiet=args.quiet)
+                while not stopping.is_set():
+                    console.render()
+                    time.sleep(0.5)
         except Exception as exc:
             log.warning("no GUI available (%s); falling back to console status", exc)
-            console = ConsoleStatus(session)
+            console = ConsoleStatus(session, quiet=args.quiet)
             try:
                 while not stopping.is_set():
                     console.render()

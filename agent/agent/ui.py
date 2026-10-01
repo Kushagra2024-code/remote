@@ -21,11 +21,12 @@ COLORS = {
 
 
 class StatusWindow:
-    """Tkinter window, always on top. Closing it stops the session."""
+    """Tkinter window, always on top. Closing it hides/destroys window without stopping control by default."""
 
-    def __init__(self, session, on_stop: Callable[[str], None]) -> None:
+    def __init__(self, session, on_stop: Callable[[str], None], stop_on_close: bool = False) -> None:
         self.session = session
         self.on_stop = on_stop
+        self.stop_on_close = stop_on_close
         self.root = None
         self._flash = False
 
@@ -52,12 +53,21 @@ class StatusWindow:
                              command=lambda: self.on_stop("local_button"))
         self.btn.pack(fill="x")
 
-        # Closing the window is a stop, never a way to hide an active session.
-        self.root.protocol("WM_DELETE_WINDOW", lambda: self.on_stop("local_window_close"))
+        def _on_window_delete():
+            if self.stop_on_close:
+                self.on_stop("local_window_close")
+            else:
+                log.info("Popup closed by user; agent remains active in background")
+                print("[agent] Status window closed. Agent is still running in background. Use Ctrl+Alt+F to stop.", flush=True)
+                self.close()
+
+        self.root.protocol("WM_DELETE_WINDOW", _on_window_delete)
         self._tick()
         return self.root
 
     def _tick(self):
+        if not self.root:
+            return
         snap = self.session.snapshot()
         state = State(snap["state"])
         color, label = COLORS[state]
@@ -92,10 +102,11 @@ class StatusWindow:
 
 
 class ConsoleStatus:
-    """Fallback indicator when no GUI is available. Still always visible."""
+    """Fallback indicator when no GUI is available."""
 
-    def __init__(self, session) -> None:
+    def __init__(self, session, quiet: bool = False) -> None:
         self.session = session
+        self.quiet = quiet
         self._last = None
 
     def render(self) -> None:
@@ -106,6 +117,8 @@ class ConsoleStatus:
         state = State(snap["state"])
         _, label = COLORS[state]
         remaining = snap["remainingMs"] // 1000
-        print(f"[agent] {label}   code={snap['pairingCode'] or '------'}   "
-              f"remaining={remaining // 3600:02d}:{remaining % 3600 // 60:02d}:{remaining % 60:02d}",
-              flush=True)
+        if not self.quiet:
+            print(f"[agent] {label}   code={snap['pairingCode'] or '------'}   "
+                  f"remaining={remaining // 3600:02d}:{remaining % 3600 // 60:02d}:{remaining % 60:02d}",
+                  flush=True)
+

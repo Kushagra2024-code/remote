@@ -14,7 +14,11 @@ def parse_args(argv=None):
     p.add_argument("--input-backend", choices=["pynput", "mock"],
                    default=os.environ.get("AGENT_INPUT_BACKEND", "pynput"),
                    help="'mock' records input instead of executing it (testing only)")
-    p.add_argument("--no-ui", action="store_true", help="run headless (console status only)")
+    p.add_argument("--no-ui", action="store_true", help="run headless (no GUI popup window)")
+    p.add_argument("--quiet", "-q", action="store_true", help="suppress continuous console log printing")
+    p.add_argument("--detach", "-d", action="store_true", help="detach from terminal (ignore SIGHUP)")
+    p.add_argument("--stop-on-close", action="store_true",
+                   help="stop control session when popup window is closed (default: keep agent running in background)")
     p.add_argument("--no-hotkeys", action="store_true", help="skip global hotkey registration (testing only)")
     p.add_argument("--heartbeat", type=float, default=float(os.environ.get("AGENT_HEARTBEAT_S", "15")))
     p.add_argument("--log-level", default=os.environ.get("AGENT_LOG_LEVEL", "info"))
