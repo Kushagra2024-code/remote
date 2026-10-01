@@ -150,22 +150,30 @@ export function ControlButtons({ state, actions }: {
 
 /* ------------------------------------------------------- control surface */
 
-export function ControlSurface({ isActive, onInput, screenFrame, screencastActive, onScreencastToggle }: {
+export function ControlSurface({ isActive, onInput, screenFrame, screencastActive, onScreencastToggle, onScreencastStart }: {
   isActive: boolean;
   onInput: (p: Record<string, unknown>) => void;
   screenFrame: string | null;
   screencastActive: boolean;
   onScreencastToggle: () => void;
+  onScreencastStart?: (opts: { fps: number; quality: number; maxWidth: number; maxHeight: number }) => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const pending = useRef<{ x: number; y: number } | null>(null);
   const raf = useRef<number | null>(null);
   const [focused, setFocused] = useState(false);
-  const [panelHeight, setPanelHeight] = useState(224);
+  const [panelHeight, setPanelHeight] = useState(420);
   const dragging = useRef(false);
   const dragStartY = useRef(0);
   const dragStartH = useRef(0);
+  const [fullscreen, setFullscreen] = useState(false);
+  const RESOLUTIONS = [
+    { label: 'SD', w: 960, h: 540, q: 40 },
+    { label: 'HD', w: 1280, h: 720, q: 55 },
+    { label: 'FHD', w: 1920, h: 1080, q: 65 },
+  ];
+  const [resIdx, setResIdx] = useState(1); // default HD
 
   // Draw incoming JPEG frames onto the canvas.
   useEffect(() => {
@@ -236,9 +244,28 @@ export function ControlSurface({ isActive, onInput, screenFrame, screencastActiv
   const onDragMove = (e: React.PointerEvent) => {
     if (!dragging.current) return;
     const delta = e.clientY - dragStartY.current;
-    setPanelHeight(Math.min(700, Math.max(150, dragStartH.current + delta)));
+    setPanelHeight(Math.min(900, Math.max(150, dragStartH.current + delta)));
   };
   const onDragEnd = () => { dragging.current = false; };
+
+  const handleScreencastToggle = () => {
+    if (!screencastActive && onScreencastStart) {
+      const res = RESOLUTIONS[resIdx];
+      onScreencastStart({ fps: 4, quality: res.q, maxWidth: res.w, maxHeight: res.h });
+    } else {
+      onScreencastToggle();
+    }
+  };
+
+  const toggleFullscreen = () => {
+    if (!document.fullscreenElement && ref.current?.parentElement) {
+      ref.current.parentElement.requestFullscreen?.();
+      setFullscreen(true);
+    } else {
+      document.exitFullscreen?.();
+      setFullscreen(false);
+    }
+  };
 
   return (
     <Card title="Control surface">
@@ -284,19 +311,44 @@ export function ControlSurface({ isActive, onInput, screenFrame, screencastActiv
           )}
         </div>
 
-        {/* Screen toggle button — top-right corner */}
-        <button
-          title={screencastActive ? 'Stop screen preview' : 'Start screen preview'}
-          onClick={onScreencastToggle}
-          disabled={!isActive}
-          className={`absolute top-2 right-2 z-10 rounded px-2 py-1 text-xs font-medium shadow transition
-            disabled:opacity-40
-            ${screencastActive
-              ? 'bg-red-500 text-white'
-              : 'bg-slate-700 text-white hover:bg-slate-600'}`}
-        >
-          {screencastActive ? '⏹ Screen' : '📷 Screen'}
-        </button>
+        {/* Top-right controls: resolution selector + screen toggle + fullscreen */}
+        <div className="absolute top-2 right-2 z-10 flex items-center gap-1">
+          {/* Resolution presets — only shown when screencast is off */}
+          {!screencastActive && (
+            <div className="flex rounded overflow-hidden shadow text-xs">
+              {RESOLUTIONS.map((r, i) => (
+                <button
+                  key={r.label}
+                  onClick={() => setResIdx(i)}
+                  className={`px-2 py-1 font-medium transition ${
+                    resIdx === i ? 'bg-blue-600 text-white' : 'bg-slate-700 text-slate-200 hover:bg-slate-600'
+                  }`}
+                >
+                  {r.label}
+                </button>
+              ))}
+            </div>
+          )}
+          <button
+            title={screencastActive ? 'Stop screen preview' : `Start screen preview (${RESOLUTIONS[resIdx].label})`}
+            onClick={handleScreencastToggle}
+            disabled={!isActive}
+            className={`rounded px-2 py-1 text-xs font-medium shadow transition
+              disabled:opacity-40
+              ${screencastActive
+                ? 'bg-red-500 text-white'
+                : 'bg-slate-700 text-white hover:bg-slate-600'}`}
+          >
+            {screencastActive ? '⏹ Screen' : '📷 Screen'}
+          </button>
+          <button
+            title={fullscreen ? 'Exit fullscreen' : 'Fullscreen'}
+            onClick={toggleFullscreen}
+            className="rounded bg-slate-700 px-2 py-1 text-xs text-white shadow hover:bg-slate-600"
+          >
+            {fullscreen ? '⊠' : '⛶'}
+          </button>
+        </div>
       </div>
 
       {/* Drag-to-resize handle */}

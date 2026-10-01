@@ -65,7 +65,8 @@ export default function App() {
             onInput={s.actions.input}
             screenFrame={s.screenFrame}
             screencastActive={s.screencastActive}
-            onScreencastToggle={s.screencastActive ? s.actions.screencastStop : s.actions.screencastStart}
+            onScreencastToggle={s.actions.screencastStop}
+            onScreencastStart={s.actions.screencastStart}
           />
           <AutoTypePanel isActive={s.isActive} status={s.autoType} actions={s.actions} />
         </div>

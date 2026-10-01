@@ -247,10 +247,15 @@ export function useSession() {
     autoTypeResume: () => send('auto_type_control', { action: 'resume' }),
     autoTypeStop: () => send('auto_type_control', { action: 'stop' }),
     input: (payload: Record<string, unknown>) => send('input', payload),
-    screencastStart: () => {
+    screencastStart: (opts?: { fps?: number; quality?: number; maxWidth?: number; maxHeight?: number }) => {
       screencastWasActive.current = true;
       setScreencastActive(true);
-      return send('screencast_start', { fps: 4, quality: 40, maxWidth: 960, maxHeight: 540 });
+      return send('screencast_start', {
+        fps: opts?.fps ?? 4,
+        quality: opts?.quality ?? 55,
+        maxWidth: opts?.maxWidth ?? 1280,
+        maxHeight: opts?.maxHeight ?? 720,
+      });
     },
     screencastStop: () => {
       screencastWasActive.current = false;
