@@ -163,6 +163,7 @@ export function handleAgentMessage(
       return;
     }
     case 'ack':
+    case 'screen_frame':
     case 'auto_type_progress': {
       send(s.operatorSocket, envelope(parsed.type as 'ack', parsed.payload, { sessionId: s.id, requestId: parsed.requestId }));
       return;

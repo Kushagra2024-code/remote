@@ -77,6 +77,19 @@ export const heartbeatPayload = z.object({
 
 const empty = z.object({}).passthrough().default({});
 
+export const screencastStartPayload = z.object({
+  fps: z.number().int().min(1).max(30).default(4),
+  quality: z.number().int().min(1).max(95).default(40),
+  maxWidth: z.number().int().min(160).max(1920).default(960),
+  maxHeight: z.number().int().min(120).max(1080).default(540),
+}).default({});
+
+export const screenFramePayload = z.object({
+  data: z.string(),
+  width: z.number().int().positive().optional(),
+  height: z.number().int().positive().optional(),
+}).passthrough();
+
 /** Envelope + per-type payload. Unknown types are rejected by the lookup itself. */
 export const envelopeSchema = z.object({
   v: z.literal(PROTOCOL_VERSION),
@@ -101,17 +114,21 @@ export const PAYLOADS: Record<string, z.ZodTypeAny> = {
   input: inputPayload,
   state: statePayload,
   ack: ackPayload,
+  screencast_start: screencastStartPayload,
+  screencast_stop: empty,
+  screen_frame: screenFramePayload,
 };
 
 /** Messages an operator socket is permitted to send. */
 export const OPERATOR_TYPES = new Set([
   'heartbeat', 'session_start', 'session_pause', 'session_resume', 'session_stop',
   'auto_type', 'auto_type_control', 'input',
+  'screencast_start', 'screencast_stop',
 ]);
 
 /** Messages an agent socket is permitted to send. */
 export const AGENT_TYPES = new Set([
-  'agent_hello', 'agent_resume', 'heartbeat', 'state', 'ack', 'auto_type_progress',
+  'agent_hello', 'agent_resume', 'heartbeat', 'state', 'ack', 'auto_type_progress', 'screen_frame',
 ]);
 
 export type ParseResult =
