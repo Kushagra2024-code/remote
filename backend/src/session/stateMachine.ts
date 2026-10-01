@@ -1,4 +1,4 @@
-import type { SessionState } from '../../../shared/protocol.js';
+import type { SessionState } from '../protocol/protocol.js';
 
 export const STATES: SessionState[] = [
   'IDLE', 'CONNECTING', 'READY', 'ACTIVE', 'PAUSED', 'STOPPED', 'EXPIRED',

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { ALLOWED_KEYS, LIMITS, PROTOCOL_VERSION } from '../../../shared/protocol.js';
+import { ALLOWED_KEYS, LIMITS, PROTOCOL_VERSION } from './protocol.js';
 import { config } from '../config.js';
 
 const keyEnum = z.enum(ALLOWED_KEYS as [string, ...string[]]);

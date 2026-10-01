@@ -1,5 +1,5 @@
 import type { WebSocket } from 'ws';
-import type { SessionState } from '../../../shared/protocol.js';
+import type { SessionState } from '../protocol/protocol.js';
 import { canTransition, IllegalTransitionError, TERMINAL } from './stateMachine.js';
 import { SessionBuckets } from '../security/rateLimiter.js';
 

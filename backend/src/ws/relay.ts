@@ -1,6 +1,5 @@
 import type { WebSocket } from 'ws';
-import { CLOSE, envelope } from '../../../shared/protocol.js';
-import type { ErrorCode } from '../../../shared/protocol.js';
+import { CLOSE, envelope, type ErrorCode } from '../protocol/protocol.js';
 import { config } from '../config.js';
 import { log, sid } from '../logger.js';
 import type { Session } from '../session/Session.js';

@@ -4,7 +4,7 @@ import { log } from '../logger.js';
 import type { SessionManager } from '../session/SessionManager.js';
 import { isValidCodeFormat } from '../security/pairingCode.js';
 import { tokenEquals } from '../security/tokens.js';
-import { CLOSE } from '../../../shared/protocol.js';
+import { CLOSE } from '../protocol/protocol.js';
 import { terminate } from '../ws/relay.js';
 
 /** Simple per-IP fixed-window limiter for the pairing endpoint. */

@@ -1,4 +1,4 @@
-import { CLOSE } from '../../../shared/protocol.js';
+import { CLOSE } from '../protocol/protocol.js';
 import { config } from '../config.js';
 import { log, sid } from '../logger.js';
 import type { SessionManager } from './SessionManager.js';

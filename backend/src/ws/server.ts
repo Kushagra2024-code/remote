@@ -1,7 +1,7 @@
 import type { Server as HttpServer, IncomingMessage } from 'node:http';
 import type { Duplex } from 'node:stream';
 import { WebSocketServer, type WebSocket } from 'ws';
-import { CLOSE, envelope, LIMITS } from '../../../shared/protocol.js';
+import { CLOSE, envelope, LIMITS } from '../protocol/protocol.js';
 import { config } from '../config.js';
 import { log, sid } from '../logger.js';
 import type { SessionManager } from '../session/SessionManager.js';
