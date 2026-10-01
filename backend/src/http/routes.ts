@@ -30,11 +30,17 @@ export function buildApp(sessions: SessionManager, startedAt: number) {
 
   app.use((req, res, next) => {
     const origin = req.headers.origin;
-    if (!origin || config.allowedOrigins.length === 0 || config.allowedOrigins.includes(origin)) {
-      res.setHeader('Access-Control-Allow-Origin', origin || '*');
+    const allowed = config.allowedOrigins;
+    // Allow if: no origin list configured (dev/open), or origin is in the list
+    if (!allowed.length || !origin || allowed.includes(origin)) {
+      res.setHeader('Access-Control-Allow-Origin', origin ?? '*');
+    } else {
+      res.setHeader('Access-Control-Allow-Origin', allowed[0]);
     }
+    res.setHeader('Access-Control-Allow-Credentials', 'true');
     res.setHeader('Access-Control-Allow-Methods', 'GET, POST, DELETE, OPTIONS');
     res.setHeader('Access-Control-Allow-Headers', 'Content-Type, X-Operator-Token');
+    res.setHeader('Vary', 'Origin');
     if (req.method === 'OPTIONS') {
       res.status(204).end();
       return;
