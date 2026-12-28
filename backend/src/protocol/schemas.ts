@@ -22,11 +22,11 @@ export const inputPayload = z.discriminatedUnion('action', [
   z.object({ action: z.literal('key_down'), key: keyEnum }),
   z.object({ action: z.literal('key_up'), key: keyEnum }),
   z.object({ action: z.literal('key_tap'), key: keyEnum, modifiers: z.array(keyEnum).max(4).default([]) }),
-  z.object({ action: z.literal('type_text'), text: z.string().min(1).max(LIMITS.MAX_TYPE_TEXT_LENGTH).transform(sanitizeText) }),
+  z.object({ action: z.literal('type_text'), text: z.string().min(1).max(LIMITS.MAX_TYPE_TEXT_LENGTH).transform(sanitizeText).pipe(z.string().min(1)) }),
 ]);
 
 export const autoTypePayload = z.object({
-  text: z.string().min(1).max(config.maxTextLength).transform(sanitizeText),
+  text: z.string().min(1).max(config.maxTextLength).transform(sanitizeText).pipe(z.string().min(1)),
   charsPerSecond: z.number().int().min(1).max(config.maxCps),
   extraDelayMs: z.number().int().min(0).max(LIMITS.MAX_EXTRA_DELAY_MS).default(0),
   startIndex: z.number().int().min(0).default(0),
@@ -47,6 +47,11 @@ export const agentHelloPayload = z.object({
 export const agentResumePayload = z.object({
   sessionId: z.string().uuid(),
   agentToken: z.string().length(64),
+});
+
+export const operatorHelloPayload = z.object({
+  sessionId: z.string().uuid(),
+  operatorToken: z.string().length(64),
 });
 
 export const statePayload = z.object({
@@ -85,7 +90,7 @@ export const screencastStartPayload = z.object({
 }).default({});
 
 export const screenFramePayload = z.object({
-  data: z.string(),
+  data: z.string().max(LIMITS.MAX_FRAME_BYTES - 4096),
   width: z.number().int().positive().optional(),
   height: z.number().int().positive().optional(),
 }).passthrough();
@@ -103,6 +108,7 @@ export const envelopeSchema = z.object({
 export const PAYLOADS: Record<string, z.ZodTypeAny> = {
   agent_hello: agentHelloPayload,
   agent_resume: agentResumePayload,
+  operator_hello: operatorHelloPayload,
   heartbeat: heartbeatPayload,
   session_start: empty,
   session_pause: empty,
@@ -121,6 +127,7 @@ export const PAYLOADS: Record<string, z.ZodTypeAny> = {
 
 /** Messages an operator socket is permitted to send. */
 export const OPERATOR_TYPES = new Set([
+  'operator_hello',
   'heartbeat', 'session_start', 'session_pause', 'session_resume', 'session_stop',
   'auto_type', 'auto_type_control', 'input',
   'screencast_start', 'screencast_stop',

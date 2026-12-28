@@ -9,9 +9,11 @@ import random
 import socket
 import time
 
+from urllib.parse import urlparse
+
 import websockets
 
-from protocol import State, envelope
+from protocol import MAX_FRAME_BYTES, State, envelope
 from .state import SessionState
 
 log = logging.getLogger("agent.network")
@@ -33,8 +35,9 @@ def target_info(screen: tuple[int, int]) -> dict:
 class AgentClient:
     def __init__(self, url: str, session: SessionState, dispatcher, screen: tuple[int, int],
                  heartbeat_s: float = 15.0, allow_insecure: bool = False) -> None:
-        if url.startswith("ws://") and not allow_insecure:
-            host = url.split("://", 1)[1].split("/", 1)[0].split(":")[0]
+        parsed = urlparse(url)
+        if parsed.scheme.lower() == "ws" and not allow_insecure:
+            host = (parsed.hostname or "").lower()
             if host not in ("localhost", "127.0.0.1", "::1"):
                 raise ValueError(
                     "refusing plain ws:// to a remote host; use wss:// "
@@ -106,7 +109,7 @@ class AgentClient:
         except Exception:
             pass
         async with websockets.connect(self.url, ping_interval=20, ping_timeout=10,
-                                      max_size=64 * 1024, open_timeout=10) as ws:
+                                      max_size=MAX_FRAME_BYTES, open_timeout=10) as ws:
             self._ws = ws
             self.attempts = 0
             self.connected_once = True

@@ -17,7 +17,11 @@ import threading
 import time
 from typing import Callable
 
+from protocol import MAX_FRAME_BYTES
+
 log = logging.getLogger("agent.screencast")
+
+MAX_B64_BYTES = MAX_FRAME_BYTES - 4096
 
 
 class ScreencastSource:
@@ -81,10 +85,22 @@ class ScreencastSource:
                         raw = sct.grab(monitor)
                         img = Image.frombytes("RGB", raw.size, raw.bgra, "raw", "BGRX")
                         img.thumbnail((self._max_width, self._max_height), Image.LANCZOS)
-                        buf = io.BytesIO()
-                        img.save(buf, format="JPEG", quality=self._quality, optimize=False)
-                        frame_b64 = base64.b64encode(buf.getvalue()).decode()
-                        self._send(frame_b64)
+                        quality = self._quality
+                        frame_b64 = ""
+                        while True:
+                            buf = io.BytesIO()
+                            img.save(buf, format="JPEG", quality=quality, optimize=False)
+                            candidate = base64.b64encode(buf.getvalue()).decode()
+                            if len(candidate) <= MAX_B64_BYTES:
+                                frame_b64 = candidate
+                                break
+                            if quality <= 10:
+                                break
+                            quality = max(10, quality - 15)
+                        if frame_b64:
+                            self._send(frame_b64)
+                        else:
+                            log.warning("screencast frame exceeded size budget; skipped")
                     except Exception:
                         log.exception("screencast frame failed")
 

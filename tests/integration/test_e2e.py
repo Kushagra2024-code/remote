@@ -150,10 +150,15 @@ class Operator:
 
     @classmethod
     async def connect(cls, ws_base, session_id, token):
-        url = f"{ws_base}/ws/operator?sessionId={session_id}&token={token}"
+        url = f"{ws_base}/ws/operator"
         ws = await websockets.connect(url, open_timeout=10)
+        await ws.send(json.dumps(envelope("operator_hello", {
+            "sessionId": session_id,
+            "operatorToken": token,
+        })))
         op = cls(ws)
         op._task = asyncio.create_task(op._pump())
+        await op.wait_for(lambda m: m.get("type") == "session_attached", what="session_attached")
         return op
 
     async def _pump(self):
@@ -453,25 +458,44 @@ def test_operator_socket_rejects_a_bad_token(backend):
         try:
             paired = pair(backend, agent)
             bad = "0" * 64
-            with pytest.raises(Exception):
-                await websockets.connect(
-                    f"{backend.ws_base}/ws/operator?sessionId={paired['sessionId']}&token={bad}",
-                    open_timeout=5)
+            ws = await websockets.connect(f"{backend.ws_base}/ws/operator", open_timeout=5)
+            try:
+                await ws.send(json.dumps(envelope("operator_hello", {
+                    "sessionId": paired["sessionId"],
+                    "operatorToken": bad,
+                })))
+                raw = await asyncio.wait_for(ws.recv(), timeout=5)
+                msg = json.loads(raw)
+                assert msg.get("type") == "error"
+                assert msg["payload"]["code"] == "INVALID_TOKEN"
+                with pytest.raises(websockets.exceptions.ConnectionClosed):
+                    await asyncio.wait_for(ws.recv(), timeout=5)
+            finally:
+                await ws.close()
         finally:
             agent.stop()
     asyncio.run(scenario())
 
 
-def test_a_second_operator_is_refused(backend):
+def test_operator_reconnect_replaces_stale_socket(backend):
     async def scenario():
-        agent, op, paired = await make_session(backend)
+        agent, op1, paired = await make_session(backend)
         try:
-            with pytest.raises(Exception):
-                await websockets.connect(
-                    f"{backend.ws_base}/ws/operator?sessionId={paired['sessionId']}"
-                    f"&token={paired['operatorToken']}", open_timeout=5)
+            op2 = await Operator.connect(
+                backend.ws_base, paired["sessionId"], paired["operatorToken"]
+            )
+            try:
+                await asyncio.sleep(0.2)
+                assert getattr(op1.ws, "closed", False) or op1.ws.close_code == 1000
+                await op2.send("session_pause", request_id="p-reconnect")
+                await op2.wait_for(
+                    lambda m: m.get("type") == "state" and m["payload"]["state"] == "PAUSED",
+                    what="PAUSED from reconnected operator",
+                )
+            finally:
+                await op2.close()
         finally:
-            await op.close(); agent.stop()
+            await op1.close(); agent.stop()
     asyncio.run(scenario())
 
 

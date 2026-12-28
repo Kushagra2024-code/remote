@@ -62,13 +62,13 @@ class Dispatcher:
     def _on_state_change(self, src: State, dst: State, reason: str) -> None:
         if src is State.ACTIVE and dst is not State.ACTIVE:
             self.executor.release_all()
-            if dst in (State.STOPPED, State.EXPIRED):
-                self.abort_job(reason)
-                if self._screencast:
-                    self._screencast.stop()
-                    self._screencast = None
-            elif self._job and not self._job.done:
+            if dst not in (State.STOPPED, State.EXPIRED) and self._job and not self._job.done:
                 self._job.pause()
+        if dst in (State.STOPPED, State.EXPIRED):
+            self.abort_job(reason)
+            if self._screencast:
+                self._screencast.stop()
+                self._screencast = None
         log.info("state_change", extra={"from": src.value, "to": dst.value, "by": reason})
 
     # ------------------------------------------------------------- dispatch
@@ -152,6 +152,9 @@ class Dispatcher:
         if self.session.force_stop(reason):
             self.executor.release_all()
             self.abort_job(reason)
+            if self._screencast:
+                self._screencast.stop()
+                self._screencast = None
             self._emit_state(reason)
         self.on_stop(reason)
 
@@ -228,21 +231,15 @@ class Dispatcher:
         try:
             if job.status == "typing":
                 job.pause()
-                self.send(envelope("auto_type_progress", {
-                    "typed": job.index, "total": len(job.text),
-                    "skipped": job.skipped, "status": "paused",
-                }, self.session.session_id))
-            elif job.status == "paused":
-                if self.session.is_active():
-                    job.resume()
-                    self.send(envelope("auto_type_progress", {
-                        "typed": job.index, "total": len(job.text),
-                        "skipped": job.skipped, "status": "typing",
-                    }, self.session.session_id))
+            elif job.status == "paused" and self.session.is_active():
+                job.resume()
         except Exception:
             log.exception("autotype_toggle failed")
 
     def h_screencast_start(self, msg: dict) -> None:
+        if not self.session.is_active():
+            self._nack(msg, "NOT_ACTIVE", f"session is {self.session.state.value}")
+            return
         payload = msg.get("payload") or {}
         fps = min(max(1, int(payload.get("fps", 4))), 10)
         quality = min(max(10, int(payload.get("quality", 40))), 85)

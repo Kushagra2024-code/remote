@@ -150,11 +150,12 @@ export function ControlButtons({ state, actions }: {
 
 /* ------------------------------------------------------- control surface */
 
-export function ControlSurface({ isActive, onInput, screenFrame, screencastActive, onScreencastToggle, onScreencastStart }: {
+export function ControlSurface({ isActive, onInput, screenFrame, screencastActive, targetScreen, onScreencastToggle, onScreencastStart }: {
   isActive: boolean;
   onInput: (p: Record<string, unknown>) => void;
   screenFrame: string | null;
   screencastActive: boolean;
+  targetScreen?: { width: number; height: number };
   onScreencastToggle: () => void;
   onScreencastStart?: (opts: { fps: number; quality: number; maxWidth: number; maxHeight: number }) => void;
 }) {
@@ -162,6 +163,7 @@ export function ControlSurface({ isActive, onInput, screenFrame, screencastActiv
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const pending = useRef<{ x: number; y: number } | null>(null);
   const raf = useRef<number | null>(null);
+  const pressedKeys = useRef<Set<string>>(new Set());
   const [focused, setFocused] = useState(false);
   const [panelHeight, setPanelHeight] = useState(420);
   const dragging = useRef(false);
@@ -174,6 +176,20 @@ export function ControlSurface({ isActive, onInput, screenFrame, screencastActiv
     { label: 'FHD', w: 1920, h: 1080, q: 65 },
   ];
   const [resIdx, setResIdx] = useState(1); // default HD
+
+  const releaseAllKeys = () => {
+    for (const key of pressedKeys.current) {
+      onInput({ action: 'key_up', key });
+    }
+    pressedKeys.current.clear();
+  };
+
+  // Keep fullscreen toggle icon in sync when user exits with Esc.
+  useEffect(() => {
+    const onFsChange = () => setFullscreen(Boolean(document.fullscreenElement));
+    document.addEventListener('fullscreenchange', onFsChange);
+    return () => document.removeEventListener('fullscreenchange', onFsChange);
+  }, []);
 
   // Draw incoming JPEG frames onto the canvas.
   useEffect(() => {
@@ -209,24 +225,56 @@ export function ControlSurface({ isActive, onInput, screenFrame, screencastActiv
       const key = toProtocolKey(e);
       if (!key) return;
       e.preventDefault();
+      pressedKeys.current.add(key);
       onInput({ action: 'key_down', key });
     };
     const up = (e: KeyboardEvent) => {
       const key = toProtocolKey(e);
       if (!key) return;
       e.preventDefault();
+      pressedKeys.current.delete(key);
       onInput({ action: 'key_up', key });
+    };
+    const onVisibility = () => {
+      if (document.hidden) releaseAllKeys();
     };
     window.addEventListener('keydown', down);
     window.addEventListener('keyup', up);
+    document.addEventListener('visibilitychange', onVisibility);
     return () => {
       window.removeEventListener('keydown', down);
       window.removeEventListener('keyup', up);
+      document.removeEventListener('visibilitychange', onVisibility);
+      releaseAllKeys();
     };
   }, [focused, isActive, onInput]);
 
   const norm = (e: React.MouseEvent) => {
     const r = ref.current!.getBoundingClientRect();
+    if (screencastActive) {
+      const canvas = canvasRef.current;
+      const srcW = (canvas && canvas.width > 0 ? canvas.width : targetScreen?.width) || 0;
+      const srcH = (canvas && canvas.height > 0 ? canvas.height : targetScreen?.height) || 0;
+      if (srcW > 0 && srcH > 0) {
+        const srcAspect = srcW / srcH;
+        const boxAspect = r.width / r.height;
+        let renderW = r.width;
+        let renderH = r.height;
+        let offsetX = 0;
+        let offsetY = 0;
+        if (boxAspect > srcAspect) {
+          renderW = r.height * srcAspect;
+          offsetX = (r.width - renderW) / 2;
+        } else {
+          renderH = r.width / srcAspect;
+          offsetY = (r.height - renderH) / 2;
+        }
+        return {
+          x: Math.min(1, Math.max(0, (e.clientX - r.left - offsetX) / renderW)),
+          y: Math.min(1, Math.max(0, (e.clientY - r.top - offsetY) / renderH)),
+        };
+      }
+    }
     return {
       x: Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)),
       y: Math.min(1, Math.max(0, (e.clientY - r.top) / r.height)),
@@ -260,10 +308,8 @@ export function ControlSurface({ isActive, onInput, screenFrame, screencastActiv
   const toggleFullscreen = () => {
     if (!document.fullscreenElement && ref.current?.parentElement) {
       ref.current.parentElement.requestFullscreen?.();
-      setFullscreen(true);
     } else {
       document.exitFullscreen?.();
-      setFullscreen(false);
     }
   };
 
@@ -282,11 +328,13 @@ export function ControlSurface({ isActive, onInput, screenFrame, screencastActiv
           ref={ref}
           tabIndex={0}
           onFocus={() => setFocused(true)}
-          onBlur={() => setFocused(false)}
+          onBlur={() => {
+            releaseAllKeys();
+            setFocused(false);
+          }}
           onMouseMove={(e) => { if (isActive) pending.current = norm(e); }}
           onMouseDown={(e) => isActive && onInput({ action: 'mouse_down', button: button(e.button), ...norm(e) })}
           onMouseUp={(e) => isActive && onInput({ action: 'mouse_up', button: button(e.button), ...norm(e) })}
-          onDoubleClick={() => isActive && onInput({ action: 'click', button: 'left', count: 2 })}
           onContextMenu={(e) => e.preventDefault()}
           onWheel={(e) => isActive && onInput({
             action: 'scroll', dx: 0, dy: Math.max(-10, Math.min(10, -e.deltaY / 100)),
@@ -294,11 +342,15 @@ export function ControlSurface({ isActive, onInput, screenFrame, screencastActiv
           style={{ height: panelHeight }}
           className={`relative flex select-none items-center justify-center rounded border-2 border-dashed
             text-sm outline-none transition
-            ${isActive
+            ${screencastActive
               ? focused
-                ? 'border-red-400 bg-red-50/60 text-red-700'
-                : 'border-slate-300 bg-slate-50/60 text-slate-600'
-              : 'border-slate-200 bg-slate-100 text-slate-400'}`}
+                ? 'border-red-400 bg-transparent text-red-700'
+                : 'border-slate-300 bg-transparent text-slate-600'
+              : isActive
+                ? focused
+                  ? 'border-red-400 bg-red-50/60 text-red-700'
+                  : 'border-slate-300 bg-slate-50/60 text-slate-600'
+                : 'border-slate-200 bg-slate-100 text-slate-400'}`}
         >
           {!screencastActive && (
             <span className="pointer-events-none select-none">

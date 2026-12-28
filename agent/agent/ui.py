@@ -21,9 +21,9 @@ COLORS = {
 
 
 class StatusWindow:
-    """Tkinter window, always on top. Closing it hides/destroys window without stopping control by default."""
+    """Tkinter window, always on top. Closing it stops control by default."""
 
-    def __init__(self, session, on_stop: Callable[[str], None], stop_on_close: bool = False) -> None:
+    def __init__(self, session, on_stop: Callable[[str], None], stop_on_close: bool = True) -> None:
         self.session = session
         self.on_stop = on_stop
         self.stop_on_close = stop_on_close
@@ -111,9 +111,10 @@ class ConsoleStatus:
 
     def render(self) -> None:
         snap = self.session.snapshot()
-        if snap == self._last:
+        key = (snap["state"], snap["pairingCode"], snap["connected"], snap["operatorAttached"])
+        if key == self._last:
             return
-        self._last = snap
+        self._last = key
         state = State(snap["state"])
         _, label = COLORS[state]
         remaining = snap["remainingMs"] // 1000

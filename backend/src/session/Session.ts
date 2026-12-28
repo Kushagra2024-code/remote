@@ -22,7 +22,8 @@ export class Session {
   agentDisconnectedAt: number | null = null;
   operatorDisconnectedAt: number | null = null;
   commandCount = 0;
-  strikes = 0;
+  agentStrikes = 0;
+  operatorStrikes = 0;
   readonly buckets: SessionBuckets;
   private seen: string[] = [];
   private seenSet = new Set<string>();

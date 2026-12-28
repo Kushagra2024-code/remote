@@ -24,7 +24,30 @@ export const KEY_MAP: Record<string, string> = {
   '[': 'bracket_left', ']': 'bracket_right', '`': 'grave',
 };
 
+/** Physical KeyboardEvent.code -> protocol key enum (handles shifted symbols). */
+export const CODE_MAP: Record<string, string> = {
+  Enter: 'enter', NumpadEnter: 'enter', Tab: 'tab', Space: 'space',
+  Backspace: 'backspace', Delete: 'delete', Escape: 'escape',
+  Home: 'home', End: 'end', PageUp: 'page_up', PageDown: 'page_down', Insert: 'insert',
+  ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right',
+  ControlLeft: 'ctrl', ControlRight: 'ctrl',
+  AltLeft: 'alt', AltRight: 'alt',
+  ShiftLeft: 'shift', ShiftRight: 'shift',
+  MetaLeft: 'cmd', MetaRight: 'cmd',
+  Minus: 'minus', Equal: 'equal', Comma: 'comma', Period: 'period', Slash: 'slash',
+  Backslash: 'backslash', Semicolon: 'semicolon', Quote: 'quote',
+  BracketLeft: 'bracket_left', BracketRight: 'bracket_right', Backquote: 'grave',
+};
+
 export function toProtocolKey(e: KeyboardEvent): string | null {
+  if (e.code) {
+    if (CODE_MAP[e.code]) return CODE_MAP[e.code];
+    const keyMatch = /^Key([A-Z])$/.exec(e.code);
+    if (keyMatch) return keyMatch[1].toLowerCase();
+    const digitMatch = /^(?:Digit|Numpad)([0-9])$/.exec(e.code);
+    if (digitMatch) return digitMatch[1];
+    if (/^F([1-9]|1[0-2])$/.test(e.code)) return e.code.toLowerCase();
+  }
   if (KEY_MAP[e.key]) return KEY_MAP[e.key];
   if (/^F([1-9]|1[0-2])$/.test(e.key)) return e.key.toLowerCase();
   if (/^[a-zA-Z0-9]$/.test(e.key)) return e.key.toLowerCase();

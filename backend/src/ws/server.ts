@@ -6,12 +6,14 @@ import { config } from '../config.js';
 import { log, sid } from '../logger.js';
 import type { SessionManager } from '../session/SessionManager.js';
 import { tokenEquals } from '../security/tokens.js';
-import { handleAgentMessage, handleOperatorMessage, send, type AgentCtx } from './relay.js';
+import { handleAgentMessage, handleOperatorMessage, send, type AgentCtx, type OperatorCtx } from './relay.js';
+
+const AUTH_TIMEOUT_MS = 10_000;
 
 function originAllowed(req: IncomingMessage): boolean {
   const origin = req.headers.origin;
-  if (config.allowedOrigins.length === 0) return true;   // dev default
   if (!origin) return true;                              // non-browser client (the agent)
+  if (config.allowedOrigins.length === 0) return process.env.NODE_ENV !== 'production';
   return config.allowedOrigins.includes(origin);
 }
 
@@ -36,16 +38,7 @@ export function attachWebSocket(server: HttpServer, sessions: SessionManager) {
     }
 
     if (url.pathname === '/ws/operator') {
-      const sessionId = url.searchParams.get('sessionId') ?? '';
-      const token = url.searchParams.get('token') ?? '';
-      const s = sessions.get(sessionId);
-      if (!s) return reject(404, 'Session Not Found');
-      if (!tokenEquals(s.operatorToken, token)) {
-        log.warn('operator_token_rejected', { sid: sid(sessionId) });
-        return reject(401, 'Unauthorized');
-      }
-      if (s.operatorSocket) return reject(409, 'Already Paired');
-      wss.handleUpgrade(req, socket, head, (ws) => bindOperator(ws, sessions, sessionId));
+      wss.handleUpgrade(req, socket, head, (ws) => bindOperator(ws, sessions));
       return;
     }
 
@@ -74,11 +67,24 @@ export function attachWebSocket(server: HttpServer, sessions: SessionManager) {
   function bindAgent(ws: WebSocket, sessions: SessionManager) {
     track(ws);
     const ctx: AgentCtx = { sessionId: null };
+    const authTimer = setTimeout(() => {
+      if (ctx.sessionId === null && ws.readyState === ws.OPEN) {
+        log.warn('agent_auth_timeout');
+        ws.close(CLOSE.PROTOCOL_VIOLATION, 'registration timeout');
+      }
+    }, AUTH_TIMEOUT_MS);
+    authTimer.unref?.();
+
     ws.on('message', (data) => {
-      try { handleAgentMessage(sessions, ws, ctx, data.toString()); }
-      catch (err) { log.error('agent_handler_error', { sid: sid(ctx.sessionId), message: String(err) }); }
+      try {
+        handleAgentMessage(sessions, ws, ctx, data.toString());
+        if (ctx.sessionId !== null) clearTimeout(authTimer);
+      } catch (err) {
+        log.error('agent_handler_error', { sid: sid(ctx.sessionId), message: String(err) });
+      }
     });
     ws.on('close', (code) => {
+      clearTimeout(authTimer);
       const s = sessions.get(ctx.sessionId ?? undefined);
       log.info('agent_disconnected', { sid: sid(ctx.sessionId), code });
       if (!s || s.agentSocket !== ws) return;
@@ -93,32 +99,51 @@ export function attachWebSocket(server: HttpServer, sessions: SessionManager) {
     ws.on('error', (err) => log.warn('agent_socket_error', { sid: sid(ctx.sessionId), message: String(err) }));
   }
 
-  function bindOperator(ws: WebSocket, sessions: SessionManager, sessionId: string) {
+  function bindOperator(ws: WebSocket, sessions: SessionManager) {
     track(ws);
-    const s = sessions.get(sessionId)!;
-    s.operatorSocket = ws;
-    s.operatorDisconnectedAt = null;
-    s.lastOperatorHeartbeat = Date.now();
-    log.info('operator_connected', { sid: sid(sessionId) });
+    const ctx: OperatorCtx = { sessionId: null };
+    const authTimer = setTimeout(() => {
+      if (ctx.sessionId === null && ws.readyState === ws.OPEN) {
+        log.warn('operator_auth_timeout');
+        ws.close(CLOSE.INVALID_TOKEN, 'authentication timeout');
+      }
+    }, AUTH_TIMEOUT_MS);
+    authTimer.unref?.();
 
-    send(ws, envelope('session_attached', {
-      ...s.snapshot(), heartbeatIntervalMs: config.heartbeatIntervalMs,
-    }, { sessionId }));
-    send(s.agentSocket, envelope('operator_attached', {}, { sessionId }));
+    const onAuthenticated = (s: NonNullable<ReturnType<SessionManager['get']>>) => {
+      clearTimeout(authTimer);
+      if (s.operatorSocket && s.operatorSocket !== ws) {
+        s.operatorSocket.close(CLOSE.NORMAL, 'replaced by reconnect');
+      }
+      s.operatorSocket = ws;
+      s.operatorDisconnectedAt = null;
+      s.lastOperatorHeartbeat = Date.now();
+      log.info('operator_connected', { sid: sid(s.id) });
+
+      send(ws, envelope('session_attached', {
+        ...s.snapshot(), heartbeatIntervalMs: config.heartbeatIntervalMs,
+      }, { sessionId: s.id }));
+      send(s.agentSocket, envelope('operator_attached', {}, { sessionId: s.id }));
+    };
 
     ws.on('message', (data) => {
-      try { handleOperatorMessage(sessions, ws, sessionId, data.toString()); }
-      catch (err) { log.error('operator_handler_error', { sid: sid(sessionId), message: String(err) }); }
+      try {
+        handleOperatorMessage(sessions, ws, ctx, data.toString(), onAuthenticated, tokenEquals);
+      } catch (err) {
+        log.error('operator_handler_error', { sid: sid(ctx.sessionId), message: String(err) });
+      }
     });
     ws.on('close', (code) => {
-      log.info('operator_disconnected', { sid: sid(sessionId), code });
-      const cur = sessions.get(sessionId);
+      clearTimeout(authTimer);
+      if (!ctx.sessionId) return;
+      log.info('operator_disconnected', { sid: sid(ctx.sessionId), code });
+      const cur = sessions.get(ctx.sessionId);
       if (!cur || cur.operatorSocket !== ws) return;
       cur.operatorSocket = null;
       cur.operatorDisconnectedAt = Date.now();
-      send(cur.agentSocket, envelope('operator_detached', {}, { sessionId }));
+      send(cur.agentSocket, envelope('operator_detached', {}, { sessionId: ctx.sessionId }));
     });
-    ws.on('error', (err) => log.warn('operator_socket_error', { sid: sid(sessionId), message: String(err) }));
+    ws.on('error', (err) => log.warn('operator_socket_error', { sid: sid(ctx.sessionId), message: String(err) }));
   }
 
   return {

@@ -28,7 +28,7 @@ FORBIDDEN = re.compile(
     r"\bos\s*\.\s*(system|popen|execv\w*|execl\w*|spawn\w*|fork|posix_spawn)\b",
 )
 
-EXPECTED_HANDLERS = 11
+EXPECTED_HANDLERS = 13
 LOGGER_MODULE = "logging_setup.py"
 
 
@@ -39,7 +39,8 @@ def code_only(path: Path) -> list[tuple[int, str]]:
     try:
         tokens = tokenize.generate_tokens(io.StringIO(src).readline)
         for tok in tokens:
-            if tok.type in (tokenize.COMMENT, tokenize.STRING, tokenize.FSTRING_START,
+            if tok.type in (tokenize.COMMENT, tokenize.STRING,
+                            getattr(tokenize, "FSTRING_START", -1),
                             getattr(tokenize, "FSTRING_MIDDLE", -1),
                             getattr(tokenize, "FSTRING_END", -1)):
                 continue

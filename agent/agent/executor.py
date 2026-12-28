@@ -147,12 +147,14 @@ class InputExecutor:
         self.backend.move(*self._abs(p["x"], p["y"]))
 
     def _do_mouse_down(self, p):
-        if "x" in p and "y" in p and p["x"] is not None:
+        if "x" in p and "y" in p and p["x"] is not None and p["y"] is not None:
             self.backend.move(*self._abs(p["x"], p["y"]))
         self.backend.press_button(p["button"])
         self.held_buttons.add(p["button"])
 
     def _do_mouse_up(self, p):
+        if "x" in p and "y" in p and p["x"] is not None and p["y"] is not None:
+            self.backend.move(*self._abs(p["x"], p["y"]))
         self.backend.release_button(p["button"])
         self.held_buttons.discard(p["button"])
 

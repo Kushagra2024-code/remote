@@ -8,12 +8,14 @@ import {
 export default function App() {
   const s = useSession();
 
+  const { error, setError } = s;
+
   // Clear a transient error a few seconds after it appears.
   useEffect(() => {
-    if (!s.error) return;
-    const t = setTimeout(() => s.setError(null), 6000);
+    if (!error) return;
+    const t = setTimeout(() => setError(null), 6000);
     return () => clearTimeout(t);
-  }, [s.error, s]);
+  }, [error, setError]);
 
   if (!s.pairing) return <PairingPanel onPair={s.pair} error={s.error} />;
 
@@ -65,6 +67,7 @@ export default function App() {
             onInput={s.actions.input}
             screenFrame={s.screenFrame}
             screencastActive={s.screencastActive}
+            targetScreen={s.pairing.target.screen}
             onScreencastToggle={s.actions.screencastStop}
             onScreencastStart={s.actions.screencastStart}
           />

@@ -16,7 +16,7 @@ global hotkeys, and ends every session after ten hours. **Local control always
 wins over remote control.** `Ctrl+Alt+F` ends everything in under 200 ms without
 touching the network.
 
-The agent's entire remote-reachable surface is an 11-entry dispatch table. It is
+The agent's entire remote-reachable surface is a 13-entry dispatch table. It is
 enforced in CI by `scripts/check_agent_surface.py`, which fails the build if a
 shell, eval, dynamic import, file write or persistence mechanism appears.
 

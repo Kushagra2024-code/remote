@@ -10,6 +10,13 @@ import { terminate } from '../ws/relay.js';
 /** Simple per-IP fixed-window limiter for the pairing endpoint. */
 function ipLimiter(limit: number, windowMs: number) {
   const hits = new Map<string, { n: number; reset: number }>();
+  const pruner = setInterval(() => {
+    const now = Date.now();
+    for (const [k, v] of hits) {
+      if (now > v.reset) hits.delete(k);
+    }
+  }, windowMs);
+  pruner.unref?.();
   return (req: Request, res: Response, next: () => void) => {
     const key = req.ip ?? 'unknown';
     const now = Date.now();
@@ -25,21 +32,19 @@ function ipLimiter(limit: number, windowMs: number) {
 
 export function buildApp(sessions: SessionManager, startedAt: number) {
   const app = express();
-  app.set('trust proxy', true);
+  // Trust only the single reverse-proxy hop (Render / nginx).
+  app.set('trust proxy', 1);
   app.use(express.json({ limit: '32kb' }));
 
   app.use((req, res, next) => {
     const origin = req.headers.origin;
     const allowed = config.allowedOrigins;
-    // Allow if: no origin list configured (dev/open), or origin is in the list
-    if (!allowed.length || !origin || allowed.includes(origin)) {
-      res.setHeader('Access-Control-Allow-Origin', origin ?? '*');
-    } else {
-      res.setHeader('Access-Control-Allow-Origin', allowed[0]);
+    const isDev = process.env.NODE_ENV !== 'production';
+    if (origin && (allowed.includes(origin) || (!allowed.length && isDev))) {
+      res.setHeader('Access-Control-Allow-Origin', origin);
+      res.setHeader('Access-Control-Allow-Methods', 'GET, POST, DELETE, OPTIONS');
+      res.setHeader('Access-Control-Allow-Headers', 'Content-Type, X-Operator-Token');
     }
-    res.setHeader('Access-Control-Allow-Credentials', 'true');
-    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, DELETE, OPTIONS');
-    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, X-Operator-Token');
     res.setHeader('Vary', 'Origin');
     if (req.method === 'OPTIONS') {
       res.status(204).end();

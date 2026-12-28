@@ -15,14 +15,31 @@ export function startSweeper(sessions: SessionManager) {
         expired++;
         continue;
       }
+      if (s.pairingCode && now > s.pairingCodeExpiresAt) {
+        sessions.expirePairingCode(s);
+      }
+      if (s.operatorToken === null && now > s.pairingCodeExpiresAt) {
+        log.info('session_unpaired_expired', { sid: sid(s.id) });
+        terminate(sessions, s, 'pairing_expired', CLOSE.SESSION_EXPIRED);
+        cleaned++;
+        continue;
+      }
       const agentGone = s.agentSocket === null
         && s.agentDisconnectedAt !== null
         && now - s.agentDisconnectedAt > config.agentGraceMs;
       const agentSilent = s.agentSocket !== null
         && now - s.lastAgentHeartbeat > config.agentHeartbeatTimeoutMs * 3;
+      const operatorGone = s.operatorToken !== null
+        && s.operatorSocket === null
+        && s.operatorDisconnectedAt !== null
+        && now - s.operatorDisconnectedAt > config.operatorGraceMs;
       if (agentGone || agentSilent) {
         log.warn('session_abandoned', { sid: sid(s.id), agentGone, agentSilent });
         terminate(sessions, s, 'agent_lost', CLOSE.SESSION_NOT_FOUND);
+        cleaned++;
+      } else if (operatorGone) {
+        log.warn('session_abandoned', { sid: sid(s.id), operatorGone });
+        terminate(sessions, s, 'operator_lost', CLOSE.SESSION_NOT_FOUND);
         cleaned++;
       }
     }

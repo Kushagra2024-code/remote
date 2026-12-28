@@ -7,7 +7,7 @@ import threading
 import time
 from typing import Callable
 
-from protocol import MAX_CPS
+from protocol import MAX_CPS, State, TERMINAL_STATES
 from .executor import InputExecutor
 
 log = logging.getLogger("agent.autotype")
@@ -77,12 +77,18 @@ class AutoTypeJob:
         while self.index < len(self.text):
             if self._stop.is_set():
                 return self._finish("stopped")
-            # Abort if control was revoked for any reason.
-            if not self.executor.session.is_active():
+            if self.executor.session.state in TERMINAL_STATES or self.executor.session.is_expired():
                 return self._finish("aborted", reason="session_not_active")
             if not self._resume.is_set():
                 self._resume.wait(timeout=0.2)
                 continue
+            if self.executor.session.state is State.PAUSED:
+                self.pause()
+                self._resume.wait(timeout=0.2)
+                continue
+            # Abort if control was revoked for any other reason.
+            if not self.executor.session.is_active():
+                return self._finish("aborted", reason="session_not_active")
 
             ch = self.text[self.index]
             if not self.executor.type_char_unchecked(ch):

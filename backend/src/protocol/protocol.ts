@@ -17,6 +17,7 @@ export type MessageType =
   | 'agent_resume'
   | 'session_resumed'
   | 'session_attached'
+  | 'operator_hello'
   | 'operator_attached'
   | 'operator_detached'
   | 'heartbeat'
@@ -102,7 +103,7 @@ export const LIMITS = {
   MAX_TYPE_TEXT_LENGTH: 500,
   MAX_CPS: 80,
   MAX_EXTRA_DELAY_MS: 1000,
-  MAX_FRAME_BYTES: 64 * 1024,
+  MAX_FRAME_BYTES: 1024 * 1024,
 } as const;
 
 export function envelope<T>(
