@@ -474,7 +474,7 @@ export function AutoTypePanel({ isActive, status, actions }: {
         <label className="flex items-center gap-1 text-xs text-slate-600">
           Extra delay
           <input type="number" min={0} max={LIMITS.MAX_EXTRA_DELAY_MS} value={delay}
-            onChange={(e) => setDelay(Math.min(LIMITS.MAX_EXTRA_DELAY_MS, Math.max(0, +e.target.value)))}
+            onChange={(e) => setDelay(Math.min(LIMITS.MAX_EXTRA_DELAY_MS, Math.max(0, Number(e.target.value) || 0)))}
             className="w-16 rounded border border-slate-300 px-1 py-0.5" /> ms
         </label>
       </div>

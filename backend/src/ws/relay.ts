@@ -215,6 +215,11 @@ export function handleOperatorMessage(
       ws.close(CLOSE.INVALID_TOKEN, 'unauthorized');
       return;
     }
+    if (s.isExpired || s.isTerminal) {
+      sendError(ws, 'SESSION_EXPIRED', 'session has expired', { fatal: true });
+      ws.close(CLOSE.SESSION_EXPIRED, 'expired');
+      return;
+    }
     ctx.sessionId = s.id;
     onAuthenticated(s);
     return;

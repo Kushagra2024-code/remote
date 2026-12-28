@@ -113,7 +113,7 @@ export function attachWebSocket(server: HttpServer, sessions: SessionManager) {
     const onAuthenticated = (s: NonNullable<ReturnType<SessionManager['get']>>) => {
       clearTimeout(authTimer);
       if (s.operatorSocket && s.operatorSocket !== ws) {
-        s.operatorSocket.close(CLOSE.NORMAL, 'replaced by reconnect');
+        s.operatorSocket.close(CLOSE.ALREADY_PAIRED, 'replaced by reconnect');
       }
       s.operatorSocket = ws;
       s.operatorDisconnectedAt = null;

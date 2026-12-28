@@ -486,7 +486,7 @@ def test_operator_reconnect_replaces_stale_socket(backend):
             )
             try:
                 await asyncio.sleep(0.2)
-                assert getattr(op1.ws, "closed", False) or op1.ws.close_code == 1000
+                assert op1.ws.close_code == 4006
                 await op2.send("session_pause", request_id="p-reconnect")
                 await op2.wait_for(
                     lambda m: m.get("type") == "state" and m["payload"]["state"] == "PAUSED",

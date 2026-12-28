@@ -61,6 +61,7 @@ export function useSession() {
   const startedAt = useRef<number | null>(null);
   const lastBeat = useRef<number>(Date.now());
   const closing = useRef(false);
+  const mountId = useRef(Math.random().toString(36).slice(2, 10));
   const reqSeq = useRef(0);
   const screencastWasActive = useRef(false);
   const screencastOptsRef = useRef<ScreencastOpts>({ ...DEFAULT_SCREENCAST });
@@ -118,7 +119,7 @@ export function useSession() {
   const send = useCallback((type: string, payload: unknown = {}, requestId?: string) => {
     const sock = ws.current;
     if (!sock || sock.readyState !== WebSocket.OPEN || !pairing) return null;
-    const rid = requestId ?? `r${++reqSeq.current}`;
+    const rid = requestId ?? `${mountId.current}-${++reqSeq.current}`;
     sock.send(JSON.stringify({
       v: PROTOCOL_VERSION, type, sessionId: pairing.sessionId,
       requestId: rid, ts: new Date().toISOString(), payload,
@@ -236,6 +237,7 @@ export function useSession() {
         setConnected(false);
         if (beat) clearInterval(beat);
         if (closing.current) return;
+        if (ev.code === 4006) { addLog('Opened in another tab'); return; }
         if (ev.code === 4004) { addLog('Control ended by the target computer'); setState('STOPPED'); return; }
         if (ev.code === 4003) { addLog('Session reached the 10-hour limit'); setState('EXPIRED'); return; }
         if (ev.code === 4002 || ev.code === 4001) {
